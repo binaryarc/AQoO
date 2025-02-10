@@ -1,75 +1,97 @@
-"use client";
+import { useEffect, useRef, useState } from 'react';
+import { getStompClient } from '@/lib/stompclient';
 
-import { useEffect, useState } from "react"; // ✅ useEffect, useState 추가
-import { useRouter, useSearchParams } from "next/navigation"; 
-import { useRecoilState } from "recoil"; 
-import { usersState, User } from "@/store/participantAtom"; 
+interface ChatMessage {
+  roomId: string;
+  sender: string;
+  content: string;
+  type: 'CHAT' | 'JOIN' | 'LEAVE' | 'READY';
+}
 
-import ChatBox from "@/app/chat/ChatBox";  
-import ParticipantList from "@/app/chat/ParticipantList"; // ✅ 파일명 오타 수정
+interface ChatBoxProps {
+  roomId: string;
+  userName: string;
+}
 
-export default function ChatPage() {
-    const router = useRouter();
-    const searchParams = useSearchParams(); 
-    const [participants, setParticipants] = useRecoilState(usersState);  
+export default function ChatBox({ roomId, userName }: ChatBoxProps) {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [newMessage, setNewMessage] = useState('');
+  const messagesEndRef = useRef<HTMLDivElement>(null);
 
-    // ✅ 테스트 모드 설정
-    const TEST_MODE = true;
-    const TEST_USER: User = {
-      id: "eejj",
-      friendId: "eejj",
-      nickname: "테스트 유저",
-      level: 1,
-      ready: false,
-      isHost: false,
-    };
+  // WebSocket 구독: 채팅 메시지를 받음
+  useEffect(() => {
+    const client = getStompClient();
+    if (client) {
+      const subscription = client.subscribe(`/topic/${roomId}`, (messageFrame) => {
+        const message: ChatMessage = JSON.parse(messageFrame.body);
+        setMessages((prev) => [...prev, message]);
+      });
+      return () => subscription.unsubscribe();
+    }
+  }, [roomId]);
 
-    useEffect(() => {
-        const data = searchParams.get("data");
-        console.log("받아온 참가자 데이터 (URL):", data);
+  // 메시지가 업데이트되면 마지막 메시지 요소로 스크롤
+  useEffect(() => {
+    console.log("메세지 업데이트", messagesEndRef.current);
+    if (messagesEndRef.current) {
+      messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages]);
+  
 
-        if (data) {
-            try {
-                const parsedData: User[] = JSON.parse(decodeURIComponent(data));
-                console.log("파싱된 참가자 데이터:", parsedData);
+  // 메시지 전송 함수
+  const sendMessage = () => {
+    if (newMessage.trim() === '') return;
+    const client = getStompClient();
+    if (client && client.connected) {
+      const chatMessage: ChatMessage = {
+        roomId,
+        sender: userName,
+        content: newMessage,
+        type: 'CHAT',
+      };
+      client.publish({
+        destination: '/app/chat.sendMessage',
+        body: JSON.stringify(chatMessage),
+      });
+      setNewMessage('');
+    } else {
+      console.error('STOMP client is not connected yet.');
+    }
+  };
 
-                if (parsedData.length === 0 && TEST_MODE) {
-                  console.log("⚠ 참가자가 없음. 테스트 유저 추가!");
-                  setParticipants((prev) => [...prev, TEST_USER]);  
-                } else {
-                  setParticipants((prev) => [...prev, ...parsedData]);  
-                }
-                
-            } catch (error) {
-                console.error("❌ 참가자 데이터 파싱 오류:", error);
+  return (
+    <div className="border rounded p-4 mt-6">
+      <div className="h-64 overflow-y-auto mb-4">
+        {messages.map((msg, index) => (
+          <div key={index} className="mb-2">
+            <strong>{msg.sender}</strong>: {msg.content}
+          </div>
+        ))}
+        {/* 스크롤을 위한 빈 요소 */}
+        <div ref={messagesEndRef} />
+      </div>
+      <div className="flex">
+        <input
+          type="text"
+          value={newMessage}
+          onChange={(e) => setNewMessage(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              sendMessage();
             }
-        } else if (TEST_MODE) {
-            console.log("⚠ 참가자 데이터가 없음. 테스트 유저 추가!");
-            setParticipants([TEST_USER]);
-        }
-    }, [searchParams, setParticipants]); // ✅ 의존성 배열 확인
-
-    return (
-        <div className="relative flex flex-col items-center justify-center min-h-screen bg-cover bg-center p-6"
-             style={{ backgroundImage: "url('/images/background.png')" }}>
-
-            {/* 참가자 리스트 */}
-            <div className="absolute top-4 right-4">
-                <ParticipantList />
-            </div>
-
-            {/* 채팅방 */}
-            <div className="bg-white bg-opacity-80 border border-gray-300 rounded-lg p-4 w-[400px] shadow-md">
-                <ChatBox />
-            </div>
-
-            {/* 나가기 버튼 */}
-            <button
-              onClick={() => router.push("/gameroom")}
-              className="fixed bottom-10 left-7 px-10 py-2 rounded-lg border border-black bg-white text-2xl shadow-md hover:bg-gray-100"
-            >
-                나가기
-            </button>
-        </div>
-    );
+          }}
+          className="flex-grow border rounded p-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          placeholder="Type your message..."
+        />
+        <button
+          onClick={sendMessage}
+          className="ml-2 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors"
+        >
+          Send
+        </button>
+      </div>
+    </div>
+  );
 }
