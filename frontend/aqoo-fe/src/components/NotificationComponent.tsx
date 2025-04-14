@@ -32,7 +32,7 @@ export default function NotificationComponent({
         }
 
         const currentToken = await getToken(messaging, {
-          vapidKey: "YOUR_FIREBASE_VAPID_KEY",
+          vapidKey: V-API-KEY,
         });
 
         if (currentToken) {
