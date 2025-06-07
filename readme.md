@@ -129,6 +129,12 @@ Browser / Electron ↔ Nginx(SSL) ↔ ① Next.js (SSR)  ↔  Redis (세션)
 
 `exec/images` → **컨테이너 외부** `/home/ubuntu/images` (심볼릭 링크 권장)
 
+### 발표 관련 자료
+[발표 자료 바로가기](./12기_공통PJT_발표자료_E203.pdf)
+
+### 포팅 메뉴얼 관련
+[포팅 메뉴얼 바로가기](./exec)
+
 ---
 
 > © 2025 Aqoo Team – MIT License
